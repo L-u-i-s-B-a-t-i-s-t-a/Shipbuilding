@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design review presentation</title>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/addons/"}}</script>
+<link rel="stylesheet" href="/style.css"></head><body class="review">
+<canvas id="c"></canvas>
+<div id="rv">
+  <header><b>Model review</b><span id="rvfile"></span></header>
+  <nav><i class="on">Home</i><i>Viewpoint</i><i>Review</i><i>Animation</i><i>Timeline</i><i>Output</i></nav>
+  <aside id="tree"><h3>Selection tree</h3><ul></ul></aside>
+  <aside id="props"><h3>Saved viewpoints</h3><ul></ul><h3>Clash results</h3><p id="clash"><b>0</b> open</p></aside>
+  <div id="cube"><div><s>TOP</s><s>FWD</s><s>PORT</s></div></div>
+  <section id="slide"><p id="sl1"></p><h1 id="sl2"></h1><p id="sl3"></p><button id="present" disabled>Loading model</button></section>
+  <footer><span id="foot">Ready</span><span>1 of 4 sheets</span></footer>
+</div>
+<div id="black"><h1 id="horror"></h1><p>The budget is hot. The time is running. They want your approval.</p></div>
+
+<div id="lob" hidden>
+  <h1 class="logo"></h1>
+  <label class="f">Your name<input id="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+  <div class="f">Your character<div id="roles" class="seg"></div></div>
+  <div class="f">Game<div id="modes" class="seg"></div><small id="modehelp"></small></div>
+  <div class="f" id="teamf">Your side<div id="teams" class="seg"></div></div>
+  <div class="two"><label class="f">Ship<select id="map"></select></label><label class="f">Difficulty<select id="level"><option value="1">Guided tour</option><option value="2">Normal project</option><option value="3">Fixed price</option></select></label></div>
+  <button id="go">Start</button><p id="wait"></p>
+  <p id="join"></p>
+</div>
+<div id="crew" hidden><h2>On board</h2><table></table></div>
+
+<div id="hud" hidden>
+  <div id="heatv"></div><div id="hurtv"></div><div id="stamp"></div>
+  <div id="top"><canvas id="glass" width="72" height="100"></canvas><div><b id="days"></b><span id="rate"></span></div><div id="wavebox"><b id="wave"></b><span id="left"></span></div><div id="bud"><span>Budget heat</span><div><i></i></div><b id="heat"></b></div></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="big"><b></b><span></span></div><div id="hint"></div>
+  <canvas id="plan"></canvas><div id="feed"></div><div id="chat"></div><input id="say" maxlength="120" placeholder="Message everyone" hidden>
+  <div id="hp"><b></b><div><i></i></div></div><div id="gun"><div id="slots"></div><b></b><span></span></div>
+</div>
+<div id="score" hidden><h2></h2><p></p><table></table></div>
+<div id="pause" hidden><h2>Paused</h2><p>The zombies are not.</p><button id="resume">Back to the ship</button>
+  <label class="f">Mouse speed<input id="sens" type="range" min="2" max="30"></label><label class="f">Sound<input id="vol" type="range" min="0" max="100"></label><label class="f">Music<input id="mus" type="range" min="0" max="100"></label><label class="f">Picture quality<select id="qual"><option value=".6">Fast</option><option value="1">Normal</option><option value="1.6">Sharp</option></select></label><label class="chk"><input id="vox" type="checkbox">Zombies talk</label>
+  <p class="keys">WASD move, Shift run, Space jump, mouse aim and shoot, 1 to 6 weapons, E approve or pay, F torch, Enter chat, Tab scores</p><button id="stop" class="alt">End the game for everyone</button></div>
+<div id="err" hidden></div>
+<script type="module" src="/game.js"></script></body></html>

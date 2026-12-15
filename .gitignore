@@ -1,0 +1,9 @@
+# Imported ships stay on your computer. Never publish a client's vessel.
+maps/*.ship
+*.fbx
+*.nwd
+*.nwf
+*.nwc
+*.glb
+*.obj
+node.exe

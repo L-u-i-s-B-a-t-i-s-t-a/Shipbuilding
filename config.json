@@ -1,0 +1,46 @@
+{
+  "port": 3000,
+  "title": "SHIPBUILDING",
+  "shipName": "MV Final Final v7",
+  "reviewTitle": "Design review presentation",
+  "teamA": "Yard",
+  "teamB": "Client",
+  "killsToWin": 20,
+  "maxZombies": 36,
+  "daysPerWave": 120,
+  "zombieNames": {
+    "yard": "Shipyard People",
+    "subcon": "Subcons",
+    "class": "Class",
+    "hr": "Human Resources",
+    "finance": "Finance People",
+    "boss": "Boss"
+  },
+  "zombieLines": {
+    "yard": ["Approve my drawing", "Sign here... sign here...", "It fits in the model", "Where is the latest revision?", "We already welded it", "Plans... for approval..."],
+    "subcon": ["Pay me...", "I need to invoice you...", "Pay me... pay me...", "That is extra", "Variation order...", "Ninety days overdue..."],
+    "class": ["Not approved", "Comments on your plan", "Resubmit the drawing", "Condition of class...", "Show me the certificate"],
+    "hr": ["Have you done the training?", "We need to talk", "Submit your timesheet", "We are a family here", "Your leave is rejected"],
+    "finance": ["You are over budget", "Where is the purchase order?", "Cost code... cost code...", "Who approved this spend?", "Cut ten percent"],
+    "boss": ["Deliver it by Friday", "Why is this late?", "One small change...", "My office. Now."]
+  },
+  "waves": ["Concept design", "Class approval", "Steel cutting", "Invoicing", "Boss visit", "Outfitting", "Timesheets", "Budget review", "Sea trials", "Delivery day", "Guarantee claims"],
+  "signs": [
+    "VENTILATION: PENDING CHANGE ORDER",
+    "DAYS SINCE LAST CLASH: 0",
+    "BUDGET IS HOT DO NOT TOUCH",
+    "APPROVED FOR INFORMATION ONLY",
+    "ALL INVOICES THIS WAY",
+    "IF IT GROANS, TAG IT OUT",
+    "THIS DOOR IS NOT IN THE MODEL",
+    "HARD HATS DO NOT STOP TEETH"
+  ],
+  "weapons": {
+    "bar":   { "name": "Round Bar",         "damage": 50,  "perSecond": 2.4, "range": 2.5, "spread": 0,     "pellets": 1, "ammo": -1,  "max": -1,  "knock": 3 },
+    "card":  { "name": "Change Card",       "damage": 21,  "perSecond": 5,   "range": 70,  "spread": 0.012, "pellets": 1, "ammo": -1,  "max": -1,  "knock": 0.6 },
+    "angle": { "name": "Angle Bar",         "damage": 65,  "perSecond": 1.7, "range": 60,  "spread": 0.004, "pellets": 4, "ammo": 14,  "max": 56,  "knock": 3 },
+    "bulb":  { "name": "Bulb Profile",      "damage": 110, "perSecond": 1.2, "range": 3.1, "spread": 0,     "pellets": 6, "ammo": -1,  "max": -1,  "knock": 8 },
+    "weld":  { "name": "Welding Machine",   "damage": 11,  "perSecond": 14,  "range": 5.5, "spread": 0.05,  "pellets": 1, "ammo": 130, "max": 390, "knock": 0 },
+    "pipe":  { "name": "DN350 Heavy Wall",  "damage": 170, "perSecond": 0.9, "range": 60,  "spread": 0,     "pellets": 1, "ammo": 5,   "max": 20,  "knock": 10 }
+  }
+}
