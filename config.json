@@ -2,6 +2,8 @@
   "port": 3000,
   "joinCode": "",
   "title": "SHIPBUILDING",
+  "openingLine": "No money, no time, no space.",
+  "approvalLine": "We need your approval",
   "shipName": "MV Final Final v7",
   "reviewTitle": "Design review presentation",
   "teamA": "Yard",
@@ -48,6 +50,9 @@
     "weld":  { "name": "Welding Machine",   "damage": 11,  "perSecond": 14,  "range": 5.5, "spread": 0.05,  "pellets": 1, "ammo": 130, "max": 390, "knock": 0 },
     "pipe":  { "name": "DN350 Heavy Wall",  "thrown": 210, "damage": 170, "perSecond": 0.9, "range": 60,  "spread": 0,     "pellets": 1, "ammo": 5,   "max": 20,  "knock": 10 },
     "rfi":   { "name": "Vendor RFI Bomb",   "damage": 200, "perSecond": 1.2, "range": 60, "spread": 0,     "pellets": 1, "ammo": 2,   "max": 9,   "knock": 11 },
-    "meet":  { "name": "Meeting Request",   "damage": 45,  "perSecond": 1.2, "range": 60, "spread": 0,     "pellets": 1, "ammo": 2,   "max": 9,   "knock": 6 }
+    "meet":  { "name": "Meeting Request",   "damage": 45,  "perSecond": 1.2, "range": 60, "spread": 0,     "pellets": 1, "ammo": 2,   "max": 9,   "knock": 6 },
+    "oxy":     { "name": "Oxy Torch",        "damage": 7,  "burn": 18, "perSecond": 14, "range": 8.5, "spread": 0.02, "pellets": 1, "ammo": 120, "max": 360, "knock": 0 },
+    "bracket": { "name": "Bracket Shuriken", "damage": 60, "perSecond": 3.2, "range": 60, "spread": 0, "pellets": 1, "ammo": 8, "max": 40, "knock": 3 },
+    "flange":  { "name": "Flange Shuriken",  "damage": 85, "perSecond": 1.8, "range": 60, "spread": 0, "pellets": 1, "ammo": 5, "max": 25, "knock": 6 }
   }
 }

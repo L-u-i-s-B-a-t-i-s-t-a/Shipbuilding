@@ -5,7 +5,9 @@ import { buildShip, readMap, ROLES, WEAPONS, ZOMBIES, FLING } from './shared/wor
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), PUB = path.join(DIR, 'public'), MAPS = path.join(DIR, 'maps');
 let CFG; try { CFG = JSON.parse(fs.readFileSync(path.join(DIR, 'config.json'), 'utf8')); } catch (e) { console.error('\n  config.json has a typo: ' + e.message + '\n  Fix it (often a missing comma) and start again.\n'); process.exit(1); }
-CFG.weapons = { rfi: { name: 'Vendor RFI Bomb', damage: 200, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 11 }, meet: { name: 'Meeting Request', damage: 45, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 6 }, ...CFG.weapons };
+CFG.weapons = { rfi: { name: 'Vendor RFI Bomb', damage: 200, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 11 }, meet: { name: 'Meeting Request', damage: 45, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 6 },
+  oxy: { name: 'Oxy Torch', damage: 7, perSecond: 14, range: 8.5, spread: 0.02, pellets: 1, ammo: 120, max: 360, knock: 0, burn: 18 }, bracket: { name: 'Bracket Shuriken', damage: 60, perSecond: 3.2, range: 60, spread: 0, pellets: 1, ammo: 8, max: 40, knock: 3 }, flange: { name: 'Flange Shuriken', damage: 85, perSecond: 1.8, range: 60, spread: 0, pellets: 1, ammo: 5, max: 25, knock: 6 }, ...CFG.weapons };
+CFG.openingLine ??= 'No money, no time, no space.'; CFG.approvalLine ??= 'We need your approval';
 const THROWN = { bar: 85, angle: 95, bulb: 170, pipe: 210 }, CODE = String(CFG.joinCode || '').trim(); delete CFG.joinCode;
 const PORT = +process.env.PORT || CFG.port || 3000, W = CFG.weapons;
 fs.mkdirSync(MAPS, { recursive: true });
@@ -52,7 +54,7 @@ function loadWorld(name) {
   if (!name) return buildShip();
   if (!mapList().includes(name)) throw new Error('No such map'); const b = fs.readFileSync(path.join(MAPS, name + '.ship')); return readMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).world;
 }
-function arm(p) { p.hp = 100; p.w = 'card'; p.guns = { bar: -1, card: -1, rfi: 2, meet: 2 }; p.cool = {}; p.buff = 0; }
+function arm(p) { p.hp = 100; p.w = 'card'; p.guns = { bar: -1, card: -1, rfi: 2, meet: 2, bracket: 5 }; p.cool = {}; p.buff = 0; }
 function place(p) {
   let s; if (G.mode === 'teams' && world.teamStarts) s = pick(world.teamStarts[p.team]);
   else if (G.mode === 'coop') { const a = alive().filter(q => q !== p); s = pick(world.starts); if (a.length && G.wave > 1) { const b = pick(a); s = [b.x, b.z]; } }
@@ -119,7 +121,7 @@ function boom(x, y, z, p, k = 'pipe') {
 function hurl(p, k, d) {
   const F = FLING[k], id = 'f' + nid++, yaw = Math.atan2(d[0], d[2]), far = Math.min(.6, Math.max(0, world.ray(p.x, p.y + 1.5, p.z, d[0], d[1], d[2], .8) - .25));
   if (p.guns[k] < 0) { delete p.guns[k]; p.w = 'card'; } else p.guns[k]--;
-  const s = { id, k, p, x: p.x + d[0] * far, y: p.y + 1.5 + d[1] * far, z: p.z + d[2] * far, vx: d[0] * F.v, vy: d[1] * F.v + 2.2, vz: d[2] * F.v, end: now + (F.fuse || 6), left: F.n || 0, seen: new Set() };
+  const s = { id, k, p, x: p.x + d[0] * far, y: p.y + 1.5 + d[1] * far, z: p.z + d[2] * far, vx: d[0] * F.v, vy: d[1] * F.v + (F.up ?? 2.2), vz: d[2] * F.v, end: now + (F.fuse || 6), left: F.n || 0, seen: new Set() };
   flung.set(id, s); all({ t: 'throw', id, k, by: p.id, yaw: r2(yaw), s: [s.x, s.y, s.z, s.vx, s.vy, s.vz].map(r2) }); sendTo(p, { t: 'guns', guns: p.guns });
 }
 function stepFlung(live) {
@@ -129,13 +131,13 @@ function stepFlung(live) {
     const foes = live.filter(q => q !== s.p && q.hp > 0 && !friendly(s.p, q));
     if (F.fuse) { if (now > s.end || (F.touch && ([...zombies.values()].some(z => near(z, .6, 2.1 * KIND[z.type].s)) || foes.some(q => near(q, .6, q.y + 2))))) { flung.delete(s.id); all({ t: 'gone2', id: s.id }); boom(s.x, Math.max(.15, s.y), s.z, s.p, s.k); } continue; }
     if (sp > 2.5) for (const [q, z] of [...[...zombies.values()].map(q => [q, 1]), ...foes.map(q => [q, 0])]) {
-      if (s.left <= 0 || s.seen.has(q.id) || !near(q, s.k === 'pipe' ? .85 : .6, z ? 2.1 * KIND[q.type].s : q.y + 2)) continue; s.seen.add(q.id); s.left--; const n = Math.hypot(s.vx, s.vz) || 1, dm = W[s.k].thrown ?? THROWN[s.k]; all({ t: 'bonk', id: q.id, k: s.k });
-      if (z) hurtZombie(q, dm, s.p, s.k, s.vx / n * 8, s.vz / n * 8); else hurtPlayer(q, dm * .6, s.p, s.k, s.vx / n * 6, s.vz / n * 6); const b = s.k === 'pipe' ? .93 : s.left > 0 ? .8 : .12; s.vx *= b; s.vz *= b;
+      if (s.left <= 0 || s.seen.has(q.id) || !near(q, s.k === 'pipe' ? .85 : .6, z ? 2.1 * KIND[q.type].s : q.y + 2)) continue; s.seen.add(q.id); s.left--; const n = Math.hypot(s.vx, s.vz) || 1, face = F.flat && s.y > (z ? 1.45 * KIND[q.type].s : q.y + 1.45), dm = (W[s.k].thrown ?? THROWN[s.k] ?? W[s.k].damage) * (face ? 1.6 : 1); all({ t: 'bonk', id: q.id, k: s.k });
+      if (z) hurtZombie(q, dm, s.p, s.k, s.vx / n * 8, s.vz / n * 8); else hurtPlayer(q, dm * .6, s.p, s.k, s.vx / n * 6, s.vz / n * 6); const b = s.k === 'pipe' ? .93 : s.k === 'flange' && s.left > 0 ? .95 : s.left > 0 ? .8 : .12; s.vx *= b; s.vz *= b;
     }
     if ((s.floor && sp < .9 && Math.abs(s.vy) < .8) || now > s.end) { flung.delete(s.id); drops.set(s.id, { id: s.id, k: s.k, x: s.x, y: s.y, z: s.z, p: s.p, end: now + 14 }); all({ t: 'land', id: s.id, x: r2(s.x), y: r2(s.y), z: r2(s.z) }); }
   }
   for (const d of drops.values()) {
-    let who = null, back = 1; const w = W[d.k]; for (const p of live) if (p.hp > 0 && Math.hypot(d.x - p.x, d.z - p.z) < 1.1 && Math.abs(d.y - p.y) < 1.4 && (w.max < 0 ? !(d.k in p.guns) : (p.guns[d.k] || 0) < w.max)) { who = p; break; }
+    let who = null, back = 1; const w = W[d.k]; for (const p of live) if (p.hp > 0 && Math.hypot(d.x - p.x, d.z - p.z) < 1.1 && Math.abs(d.y - p.y - .7) < 1.6 && (w.max < 0 ? !(d.k in p.guns) : (p.guns[d.k] || 0) < w.max)) { who = p; break; }
     if (!who && now > d.end) { drops.delete(d.id); all({ t: 'gone2', id: d.id }); if (w.max < 0 && players.has(d.p.id) && d.p.hp > 0 && !(d.k in d.p.guns)) { who = d.p; back = 2; } else continue; }
     if (who) { who.guns[d.k] = w.max < 0 ? -1 : (who.guns[d.k] || 0) + 1; drops.delete(d.id); all({ t: 'gone2', id: d.id }); sendTo(who, { t: 'got', k: d.k, back, guns: who.guns, hp: Math.round(who.hp) }); }
   }
@@ -182,12 +184,13 @@ function tick() {
     if (hit) { shots.delete(s.id); boom(s.x, Math.max(.15, s.y), s.z, s.p); }
   }
   stepFlung(live);
+  for (const z of Z) if (z.burn && now > z.sear) { if (now > z.burn) { z.burn = 0; z.sear = undefined; continue; } z.sear = now + .5; const c = z.calm; hurtZombie(z, (W.oxy.burn || 18) / 2, z.by, 'oxy'); z.calm = c; }
   for (const p of live) for (const i of items) if (now > i.at && Math.hypot(i.x - p.x, i.z - p.z) < 1 && p.y < 1.2) take(p, i);
   for (const i of items) if (i.at && now > i.at) { i.at = 0; all({ t: 'item', n: i.n, on: 1 }); }
   if ((sayT -= DT) < 0 && Z.length && CFG.zombieLines) { sayT = R(5, 2); const near = Z.filter(z => live.some(p => Math.hypot(p.x - z.x, p.z - z.z) < 14)); if (near.length) { const z = pick(near), L = CFG.zombieLines[z.type]; if (L?.length) all({ t: 'say', id: z.id, m: pick(L) }); } }
   all({ t: 's', n: r2(now), h: Math.round(G.heat * 10) / 10, dy: Math.ceil(G.days), rt: r2(G.rate), lt: G.late ? 1 : 0, w: G.wave, l: G.mode === 'coop' ? G.left : zombies.size, nx: G.mode === 'coop' && !G.left && !queue.length ? Math.max(0, Math.ceil(G.next - now)) : 0,
     p: [...players.values()].filter(p => p.in).map(p => [p.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), WEAPONS.indexOf(p.w), Math.max(0, Math.round(p.hp)), now < p.buff ? 1 : 0, p.back && p.hp <= 0 ? Math.ceil(p.back - now) : 0]),
-    z: Z.filter(z => zombies.has(z.id)).map(z => [z.id, ZOMBIES.indexOf(z.type), r2(z.x), r2(z.z), r2(z.yaw), r2(z.hp / z.max), (z.hit ? 1 : 0) | (now < z.calm ? 2 : 0) | (now < z.rise ? 4 : 0), r2(KIND[z.type].s * z.size), z.cos, r2(z.mv || 0)]) });
+    z: Z.filter(z => zombies.has(z.id)).map(z => [z.id, ZOMBIES.indexOf(z.type), r2(z.x), r2(z.z), r2(z.yaw), r2(z.hp / z.max), (z.hit ? 1 : 0) | (now < z.calm ? 2 : 0) | (now < z.rise ? 4 : 0) | (z.burn ? 8 : 0), r2(KIND[z.type].s * z.size), z.cos, r2(z.mv || 0)]) });
 }
 function take(p, i) {
   if (i.k === 'med') { if (p.hp >= 100) return; p.hp = Math.min(100, p.hp + 45); } else if (i.k === 'cash') { if (G.mode !== 'coop' ) p.pts += 50; else if (G.heat <= 0) return; G.heat = Math.max(0, G.heat - 25); } else if (i.k === 'coffee') p.buff = now + 14;
@@ -201,7 +204,7 @@ const num = (v, a, b) => { v = +v; if (!Number.isFinite(v)) throw 0; return Math
 function shoot(p, m) {
   const w = W[m.w]; if (!w || !(m.w in p.guns) || p.hp <= 0 || G.over) return; const gap = 1 / w.perSecond / (now < p.buff ? 1.5 : 1);
   const T = performance.now() / 1000; p.cool[m.w] = Math.max(p.cool[m.w] || 0, T - gap * 1.5); if (T < p.cool[m.w]) return; p.cool[m.w] += gap * .97;
-  const toss = !!FLING[m.w]?.fuse || (m.alt && !!FLING[m.w]); if (w.ammo > 0) { if (p.guns[m.w] <= 0) return; if (!toss) p.guns[m.w]--; } p.safe = Math.min(p.safe, now);
+  const toss = !!FLING[m.w]?.hand || (m.alt && !!FLING[m.w]); if (w.ammo > 0) { if (p.guns[m.w] <= 0) return; if (!toss) p.guns[m.w]--; } p.safe = Math.min(p.safe, now);
   const d = [0, 1, 2].map(i => num(m.d?.[i], -1, 1)), L = Math.hypot(...d) || 1; for (let i = 0; i < 3; i++) d[i] /= L; const ex = p.x, ey = p.y + 1.6, ez = p.z; if (toss) return hurl(p, m.w, d);
   if (m.w === 'pipe') { const id = 's' + nid++, s = { id, p, x: ex, y: ey - .15, z: ez, vx: d[0] * 21, vy: d[1] * 21 + 2, vz: d[2] * 21, end: now + 4 }; shots.set(id, s); all({ t: 'rocket', id, by: p.id, o: [ex, ey - .15, ez].map(r2), v: [s.vx, s.vy, s.vz].map(r2) }); return; }
   let left = w.pellets; const ends = Array.isArray(m.e) ? m.e.slice(0, w.pellets).map(e => [0, 1, 2].map(i => r2(num(e?.[i], -2000, 2000)))) : [];
@@ -209,7 +212,7 @@ function shoot(p, m) {
   for (const h of Array.isArray(m.h) ? m.h.slice(0, 12) : []) {
     const id = String(h?.[0]), n = Math.min(left, Math.max(0, Math.floor(num(h?.[1], 0, 20)))); if (!n) continue; left -= n; const z = zombies.get(id), v = z ? null : players.get(id), o = z || v; if (!o || o === p || (v && (friendly(p, v) || v.hp <= 0))) continue;
     const dx = o.x - ex, dz = o.z - ez, D = Math.hypot(dx, dz); if (D > w.range + 1.8 || (D > 1.5 && !world.los(ex, ey, ez, o.x, (v ? v.y : 0) + 1.5, o.z) && !world.los(ex, ey, ez, o.x, (v ? v.y : 0) + .7, o.z) && !world.los(p.lx ?? ex, ey, p.lz ?? ez, o.x, 1.5, o.z))) continue;
-    const dmg = w.damage * n * (h[2] ? 1.8 : 1), K = w.knock * Math.min(n, 4), kx = dx / (D || 1) * K, kz = dz / (D || 1) * K; if (z) { hurtZombie(z, dmg, p, m.w, kx, kz); } else hurtPlayer(v, dmg * .75, p, m.w, kx * .6, kz * .6);
+    const dmg = w.damage * n * (h[2] ? 1.8 : 1), K = w.knock * Math.min(n, 4), kx = dx / (D || 1) * K, kz = dz / (D || 1) * K; if (z) { if (w.burn) { z.burn = now + 4; z.by = p; z.sear ??= now + .5; } hurtZombie(z, dmg, p, m.w, kx, kz); } else hurtPlayer(v, dmg * .75, p, m.w, kx * .6, kz * .6);
   }
 }
 // Press E: approve the drawing or pay the invoice. It works, but it costs.

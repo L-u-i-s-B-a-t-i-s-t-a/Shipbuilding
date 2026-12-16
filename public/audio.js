@@ -46,6 +46,7 @@ export function play(k, x, z) {
   switch (k) {
     case 'bar': case 'bulb': n(.16, .5, 900); break; case 'clang': w('square', 720, 690, .3, .1); w('triangle', 1370, 1320, .5, .16); w('sine', 2210, 2180, .7, .12); n(.05, .8, 3000); break;
     case 'card': n(.07, .9, 1500); w('triangle', 420, 130, .08, .35); break; case 'angle': n(.12, 1, 700); w('sawtooth', 300, 60, .16, .4); w('sine', 1900, 1850, .4, .08); break;
+    case 'oxy': n(.1, .5, 1500); n(.1, .4, 480); break; case 'whirr': for (let i = 0; i < 5; i++) n(.04, .34, 1900 + i * 260, t + i * .05); w('triangle', 900, 1250, .28, .1); break;
     case 'weld': n(.09, .55, 4200); w('sawtooth', 120 + Math.random() * 60, 100, .08, .16); break; case 'pipe': n(.3, 1.2, 300); w('sine', 170, 40, .4, .9); break;
     case 'boom': n(.9, 1.8, 180); n(.4, 1, 900); w('sine', 120, 24, .9, 1.4); w('square', 660, 640, .5, .06); break; case 'hit': n(.07, .7, 500); w('sine', 240, 90, .09, .4); break; case 'paper': n(.12, .3, 5200); break;
     case 'die': w('sawtooth', 150, 44, .7, .28); n(.5, .35, 420); break; case 'groan': { const f = 70 + Math.random() * 50; w('sawtooth', f, f * .7, 1.1, .16); w('sawtooth', f * 1.02, f * .68, 1.1, .12); n(.9, .12, 500); break; }

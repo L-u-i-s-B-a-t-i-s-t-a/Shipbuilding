@@ -7,6 +7,7 @@ A multiplayer horror shooter that starts as a boring design review. Up to 24 peo
 ![The engine room](docs/engine-room.jpg)
 ![The departments](docs/zombies.jpg)
 ![An RFI bomb going off](docs/rfi-bomb.jpg)
+![A flange shuriken, and faces that met the oxy torch](docs/flange.jpg)
 
 ## Start a game
 
@@ -36,7 +37,8 @@ For the second option, first set a join code in `config.json`, for example `"joi
 | Right click | Throw the steel you are holding |
 | B | Throw a Vendor RFI Bomb |
 | G | Throw a Meeting Request grenade |
-| 1 to 8, wheel, Q | Change weapon |
+| 1 to 9, wheel, Q | Change weapon |
+| 0 | Bracket or flange (press again to switch) |
 | E | Approve a drawing or pay an invoice (heats the budget) |
 | F | Torch |
 | Enter | Chat |
@@ -55,6 +57,9 @@ For the second option, first set a join code in `config.json`, for example `"joi
 | 6 | DN350 Heavy Wall | Fire, explodes | Throw, rolls and knocks them over |
 | 7 | Vendor RFI Bomb | Throw, burns for 2.6 seconds, explodes | |
 | 8 | Meeting Request | Throw, pulls zombies into a meeting for 5 seconds | |
+| 9 | Oxy Torch | Long flame. Sets faces on fire, and they keep burning for 4 seconds | |
+| 0 | Bracket Shuriken | Throw, spins and sticks in the wall | |
+| 0 | Flange Shuriken | Throw, spins and bounces off walls through several zombies | |
 
 Thrown steel stays on the deck for 14 seconds. Walk over it to pick it up. If you miss your Round Bar or Bulb Profile, the store sends a new one.
 
@@ -79,7 +84,7 @@ A map is one deck: stairs and slopes are not walkable. Imported ships are saved 
 
 ## Change things
 
-Open `config.json` in Notepad, edit, save, and restart the game. It holds the title, ship name, team names, zombie names and phrases, phase names, wall signs, number of zombies, days per phase, and each weapon's name, damage, throwing damage, speed and ammo.
+Open `config.json` in Notepad, edit, save, and restart the game. It holds the title, the opening line, ship name, team names, zombie names and phrases, phase names, wall signs, number of zombies, days per phase, and each weapon's name, damage, throwing damage, speed and ammo.
 
 Keep the words on the left of each colon as they are, and keep the commas. If there is a typo, the game says so when it starts.
 
