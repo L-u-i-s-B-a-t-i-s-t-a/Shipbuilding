@@ -1,7 +1,9 @@
 // The ship, as a height grid. Used by both the server (zombies, hits) and the browser (movement, drawing).
 export const WALL = 99, STEP = 0.42;
 export const ROLES = ['welder', 'engineer', 'captain', 'manager', 'cook', 'diver'];
-export const WEAPONS = ['bar', 'card', 'angle', 'bulb', 'weld', 'pipe'];
+export const WEAPONS = ['bar', 'card', 'angle', 'bulb', 'weld', 'pipe', 'rfi', 'meet'];
+// how each thing flies when thrown: speed, size, bounce, how many it knocks over, fuse in seconds
+export const FLING = { bar: { v: 19, r: .06, b: .25, n: 2 }, angle: { v: 23, r: .07, b: .22, n: 3 }, bulb: { v: 17, r: .09, b: .2, n: 5 }, pipe: { v: 13, r: .18, b: .35, n: 99, roll: 1 }, rfi: { v: 14, r: .13, b: .45, fuse: 2.6 }, meet: { v: 16, r: .08, b: .4, fuse: 1.7, touch: 1 } };
 export const ZOMBIES = ['yard', 'subcon', 'class', 'hr', 'finance', 'boss'];
 
 export class World {
@@ -10,7 +12,7 @@ export class World {
     this.H = new Float32Array(w * h).fill(WALL);   // how high the thing standing in this cell is
     this.C = new Float32Array(w * h).fill(99);     // ceiling height, 99 = open sky
     this.R = new Int16Array(w * h).fill(-1);       // room number
-    this.rooms = []; this.doors = []; this.props = []; this.lamps = []; this.items = []; this.starts = []; this.fires = []; this.hotRooms = [];
+    this.rooms = []; this.doors = []; this.props = []; this.lamps = []; this.items = []; this.starts = []; this.fires = []; this.hotRooms = []; this.sparks = [];
   }
   isHot(x, z) { if (this.hotRooms.length) return this.hotRooms.includes(this.roomAt(x, z)); for (const f of this.fires) if (Math.hypot(f.x - x, f.z - z) < 6) return true; return false; }
   cx(x) { return Math.floor(x / this.cell); }
@@ -66,6 +68,19 @@ export class World {
     return max;
   }
   los(x0, y0, z0, x1, y1, z1) { const d = Math.hypot(x1 - x0, y1 - y0, z1 - z0); if (d < 0.01) return true; return this.ray(x0, y0, z0, (x1 - x0) / d, (y1 - y0) / d, (z1 - z0) / d, d) >= d - 0.05; }
+
+  // One step of a thrown thing s {k,x,y,z,vx,vy,vz}. Returns how hard it hit something.
+  fling(s, dt) {
+    const F = FLING[s.k], h = 1 / 60; let hit = 0; s.acc = (s.acc || 0) + dt;
+    while (s.acc >= h) {
+      s.acc -= h; s.vy -= 12 * h; const nx = s.x + s.vx * h, nz = s.z + s.vz * h;
+      if (this.hAt(nx + Math.sign(s.vx) * F.r, s.z) > s.y) { hit = Math.max(hit, Math.abs(s.vx)); s.vx *= -F.b; } else s.x = nx;
+      if (this.hAt(s.x, nz + Math.sign(s.vz) * F.r) > s.y) { hit = Math.max(hit, Math.abs(s.vz)); s.vz *= -F.b; } else s.z = nz;
+      s.y += s.vy * h; const g = this.hAt(s.x, s.z), f = g < s.y + .35 ? g : 0, c = this.ceilAt(s.x, s.z);
+      if (s.y < f + F.r) { s.y = f + F.r; hit = Math.max(hit, -s.vy); s.vy = s.vy < -1.5 ? -s.vy * F.b : 0; const k = F.roll ? .986 : F.fuse ? .975 : .93; s.vx *= k; s.vz *= k; s.floor = true; } else if (c < 90 && s.y > c - F.r) { s.y = c - F.r; s.vy = -Math.abs(s.vy) * .3; }
+    }
+    return hit;
+  }
 
   // ---- where zombies can walk
   prepare() {
@@ -128,9 +143,9 @@ export class World {
   }
   autofill() {
     const area = this.open.length * this.cell * this.cell;
-    if (!this.lamps.length) for (const [x, z] of this.scatter(Math.max(6, Math.min(220, Math.round(area / 16))))) { const k = this.lamps.length; this.lamps.push({ x, z, y: 2.3, r: 8, c: k % 5 === 3 ? [1, .25, .12] : [1, .86, .66], i: .62, m: [0, 1, 3, 0, 2, 3, 1][k % 7] }); }
+    if (!this.lamps.length) for (const [x, z] of this.scatter(Math.max(6, Math.min(220, Math.round(area / 16))))) { const k = this.lamps.length; this.lamps.push({ x, z, y: 2.3, r: 8, c: k % 5 === 3 ? [1, .25, .12] : [1, .86, .66], i: .62, m: [0, 1, 3, 0, 2, 3, 1][k % 7], stand: 1 }); }
     if (!this.fires.length) this.scatter(9).filter((_, k) => k % 2).forEach(([x, z]) => { this.fires.push({ x, z, y: .95, t: 'drum' }); this.lamps.push({ x, z, y: 1.7, r: 7, c: [1, .45, .12], i: 1.7, m: 1, bare: 1 }); });
-    if (!this.items.length) { const kinds = ['angle', 'med', 'weld', 'cash', 'ammo', 'pipe', 'med', 'bulb', 'coffee', 'ammo', 'cash', 'angle', 'med', 'ammo']; this.scatter(Math.max(10, Math.min(40, Math.round(area / 45)))).forEach(([x, z], k) => this.items.push({ k: kinds[k % kinds.length], x, z })); }
+    if (!this.items.length) { const kinds = ['angle', 'med', 'weld', 'cash', 'ammo', 'pipe', 'med', 'bulb', 'coffee', 'rfi', 'ammo', 'cash', 'meet', 'angle', 'med', 'ammo', 'rfi']; this.scatter(Math.max(10, Math.min(40, Math.round(area / 45)))).forEach(([x, z], k) => this.items.push({ k: kinds[k % kinds.length], x, z })); }
     if (!this.starts.length) this.starts = this.scatter(8);
     return this;
   }
@@ -197,6 +212,14 @@ export function buildShip() {
   put('crate', 79, 80.25, 6.5, 7.75, 1); put('crate', 79, 80.25, 7.75, 9, 1.25); put('pallet', 79.5, 80.75, 13, 14.25, .9); put('barrels', 68.25, 69.5, 18.25, 19.5, 1);
   put('crane', 83.25, 85.25, 9.5, 11.5, 5); put('winch', 88.5, 90, 7.5, 9, 1.2); put('winch', 88.5, 90, 12, 13.5, 1.2); put('hatch', 80.5, 82, 3.75, 5.25, .6); put('bollard', 86, 86.75, 5, 5.75, .7); put('bollard', 86, 86.75, 15.25, 16, .7);
 
+  // still under construction
+  put('plates', 80.5, 83, 15.5, 17, .5); put('profiles', 70.5, 76.5, 2.25, 3.25, .5); put('barrier', 68.25, 69.5, 5.25, 6.5, 1); put('gas', 17.25, 18, 17.25, 18, 1.5); put('toolbox', 20.25, 21, 7.25, 8, .95); put('plates', 6, 8, 13.75, 15, .4); put('gas', 60, 60.75, 1.25, 2, 1.5); put('toolbox', 77.5, 78.5, 17, 17.75, .95); put('profiles', 41.5, 44.5, 13.5, 14.25, .45);
+  const gh = { ghost: 1 }; for (const [x0, x1, z0, z1, h] of [[58.35, 59.6, .9, 4.2, 6], [58.35, 59.6, 6.3, 9.3, 6], [58.35, 59.6, 11.5, 14.6, 6], [58.35, 59.6, 16.7, 20, 6], [25, 30.5, 6.55, 7.55, 4.4], [28, 33, 13.45, 14.45, 4.4], [8.6, 9.9, 6, 9.2, 4.2]]) put('scaffold', x0, x1, z0, z1, h, gh);
+  for (const [x, z, s] of [[26.5, 4.5, 1], [46, 16.5, -1], [12.3, 16.5, -1], [53.2, 4.5, 1], [60.9, 9.6, 1]]) put('ladder', x, x + .5, z, z + .1, 2.4, { ghost: 1, s });
+  for (const [x0, x1, z] of [[11, 29, 5.9], [33, 56, 5.8], [12, 37, 15.1], [40, 57, 15.2]]) put('hose', x0, x1, z, z + .1, .05, gh); for (const [x, z, y] of [[15.5, 5.2, 2.5], [23.3, 15.8, 2.5], [38.6, 5.4, 2.5], [51, 15.6, 2.5], [44.6, 10.6, 2.7], [13, 9, 2.8], [53, 9.4, 2.8], [35.5, 10.2, 6], [24, 8.6, 6]]) put('dangle', x, x + .2, z, z + .2, y, gh);
+  for (const [x0, x1, z0, z1, h, r] of [[17, 18.6, 4.6, 5.9, 2.5, 0], [30.5, 32, 15.1, 16.4, 2.5, 0], [45.6, 47.2, 4.6, 5.9, 2.5, 0], [52.5, 54.5, 11.8, 13.6, 2.8, 0], [15, 17, 11.5, 13, 2.8, 0]]) put('noceiling', x0, x1, z0, z1, h, gh);
+  for (const [x0, x1, z, s] of [[19.4, 21.2, 6.24, -1], [35.8, 38.2, 14.76, 1], [51.5, 53.5, 6.24, -1]]) put('tarp', x0, x1, z, z + .05, 2.4, { ghost: 1, s });
+  W.sparks = [[59, 4.4, 2.6], [29.5, 2.4, 7], [34, 2.3, 15.2], [52.6, 2.2, 5.4], [74, 2.7, 10.4], [9.2, 4.3, 7.4]].map(([x, y, z]) => ({ x, y, z }));
   const lamp = (x, z, y, c, i, r, m = 0, w = 0) => W.lamps.push({ x, z, y, c, i, r, m, w });
   const warm = [1, .86, .62], cool = [.75, .92, 1], red = [1, .16, .07], green = [.45, 1, .6];
   for (let x = 13, k = 0; x < 57; x += 5.5, k++) { const a = [0, 1, 3, 0, 2, 1, 3, 0][k], b = [1, 3, 2, 0, 1, 3, 0, 1][k]; lamp(x, 5.25, 2.44, a === 2 ? red : warm, a === 2 ? 1.4 : .72, 6.2, a); lamp(x, 15.75, 2.44, b === 2 ? red : warm, b === 2 ? 1.4 : .72, 6.2, b); }
@@ -207,8 +230,9 @@ export function buildShip() {
   for (const [x, z, m] of [[58.6, 8, 0], [58.6, 13, 1], [9.6, 8, 0], [9.6, 13, 3]]) lamp(x, z, 4.2, [1, .74, .4], 1.7, 11, m, 1);
   for (const [x, z, m] of [[69, 10.5, 1], [84.2, 8.8, 0], [84.2, 12.2, 0]]) lamp(x, z, 5, [1, .8, .52], 2, 13, m, 1);
   lamp(92, 10.5, 2.2, red, 1.4, 7, 2, 1);
+  for (const [x, z, i, m] of [[31.2, 4.6, 1.1, 0], [50.2, 16.4, 1.1, 1], [78.2, 14.8, 1.8, 0], [62, 15.4, 1.6, 1], [6, 11.8, 1.6, 0], [37.4, 3.4, 1.1, 1], [40.2, 8.4, 1, 0]]) W.lamps.push({ x, z, y: 1.75, r: 8.5, c: [1, .9, .66], i, m, stand: 1 });
 
-  for (const [k, x, z] of [['angle', 23, 18], ['angle', 69, 8.2], ['weld', 35, 10.5], ['weld', 19, 18.5], ['bulb', 44, 2.6], ['bulb', 72, 12.8], ['pipe', 57, 10.5], ['pipe', 87, 10.5], ['med', 27.6, 3.2], ['med', 30.2, 3.2], ['med', 69, 13.2], ['med', 5.5, 10.5], ['med', 47.2, 13.8], ['coffee', 18.8, 12.6], ['coffee', 54, 2.6], ['cash', 29, 10.5], ['cash', 39.8, 10.4], ['cash', 49.5, 18.4], ['cash', 78, 6], ['cash', 5, 17.5], ['ammo', 41.5, 18.5], ['ammo', 60, 10.5], ['ammo', 78, 15.5], ['ammo', 12.8, 2.8], ['ammo', 7.5, 5.2], ['ammo', 33.4, 2.9], ['ammo', 22, 8.5]]) W.items.push({ k, x, z });
+  for (const [k, x, z] of [['angle', 23, 18], ['angle', 69, 8.2], ['weld', 35, 10.5], ['weld', 19, 18.5], ['bulb', 44, 2.6], ['bulb', 72, 12.8], ['pipe', 57, 10.5], ['pipe', 87, 10.5], ['med', 27.6, 3.2], ['med', 30.2, 3.2], ['med', 69, 13.2], ['med', 5.5, 10.5], ['med', 47.2, 13.8], ['coffee', 18.8, 12.6], ['coffee', 54, 2.6], ['cash', 29, 10.5], ['cash', 39.8, 10.4], ['cash', 49.5, 18.4], ['cash', 78, 6], ['cash', 5, 17.5], ['ammo', 41.5, 18.5], ['ammo', 60, 10.5], ['ammo', 78, 15.5], ['ammo', 12.8, 2.8], ['ammo', 7.5, 5.2], ['ammo', 33.4, 2.9], ['ammo', 22, 8.5], ['rfi', 46.8, 8], ['rfi', 20, 5.2], ['rfi', 73.5, 8], ['rfi', 9, 11.8], ['rfi', 36.6, 15.8], ['meet', 55, 12.4], ['meet', 13.6, 5.2], ['meet', 81.5, 12.4], ['meet', 33, 4.9], ['meet', 47.4, 19]]) W.items.push({ k, x, z });
   W.starts = [[49.2, 8.6], [53, 8.4], [55.8, 8.4], [50, 12.8], [53, 13], [56.2, 13], [57, 8], [49.4, 13.6]];
   W.teamStarts = [[[8, 7.5], [9, 12.5], [6.4, 4.4], [8.9, 16], [6, 16]], [[86.5, 8.5], [86.5, 12.5], [83, 14], [82.5, 7], [88, 10.5]]];
   return W.prepare();

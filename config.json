@@ -1,5 +1,6 @@
 {
   "port": 3000,
+  "joinCode": "",
   "title": "SHIPBUILDING",
   "shipName": "MV Final Final v7",
   "reviewTitle": "Design review presentation",
@@ -33,14 +34,20 @@
     "ALL INVOICES THIS WAY",
     "IF IT GROANS, TAG IT OUT",
     "THIS DOOR IS NOT IN THE MODEL",
-    "HARD HATS DO NOT STOP TEETH"
+    "HARD HATS DO NOT STOP TEETH",
+    "WET PAINT SINCE 2019",
+    "HOT WORK PERMIT EXPIRED",
+    "SCAFFOLD NOT INSPECTED",
+    "UNDER CONSTRUCTION UNTIL FURTHER NOTICE"
   ],
   "weapons": {
-    "bar":   { "name": "Round Bar",         "damage": 50,  "perSecond": 2.4, "range": 2.5, "spread": 0,     "pellets": 1, "ammo": -1,  "max": -1,  "knock": 3 },
-    "card":  { "name": "Change Card",       "damage": 21,  "perSecond": 5,   "range": 70,  "spread": 0.012, "pellets": 1, "ammo": -1,  "max": -1,  "knock": 0.6 },
-    "angle": { "name": "Angle Bar",         "damage": 65,  "perSecond": 1.7, "range": 60,  "spread": 0.004, "pellets": 4, "ammo": 14,  "max": 56,  "knock": 3 },
-    "bulb":  { "name": "Bulb Profile",      "damage": 110, "perSecond": 1.2, "range": 3.1, "spread": 0,     "pellets": 6, "ammo": -1,  "max": -1,  "knock": 8 },
+    "bar":   { "name": "Round Bar",         "thrown": 85, "damage": 50,  "perSecond": 2.4, "range": 2.5, "spread": 0,     "pellets": 1, "ammo": -1,  "max": -1,  "knock": 3 },
+    "card":  { "name": "Preliminary Revision","damage": 21,  "perSecond": 5,   "range": 70,  "spread": 0.012, "pellets": 1, "ammo": -1,  "max": -1,  "knock": 0.6 },
+    "angle": { "name": "Angle Bar",         "thrown": 95, "damage": 65,  "perSecond": 1.7, "range": 60,  "spread": 0.004, "pellets": 4, "ammo": 14,  "max": 56,  "knock": 3 },
+    "bulb":  { "name": "Bulb Profile",      "thrown": 170, "damage": 110, "perSecond": 1.2, "range": 3.1, "spread": 0,     "pellets": 6, "ammo": -1,  "max": -1,  "knock": 8 },
     "weld":  { "name": "Welding Machine",   "damage": 11,  "perSecond": 14,  "range": 5.5, "spread": 0.05,  "pellets": 1, "ammo": 130, "max": 390, "knock": 0 },
-    "pipe":  { "name": "DN350 Heavy Wall",  "damage": 170, "perSecond": 0.9, "range": 60,  "spread": 0,     "pellets": 1, "ammo": 5,   "max": 20,  "knock": 10 }
+    "pipe":  { "name": "DN350 Heavy Wall",  "thrown": 210, "damage": 170, "perSecond": 0.9, "range": 60,  "spread": 0,     "pellets": 1, "ammo": 5,   "max": 20,  "knock": 10 },
+    "rfi":   { "name": "Vendor RFI Bomb",   "damage": 200, "perSecond": 1.2, "range": 60, "spread": 0,     "pellets": 1, "ammo": 2,   "max": 9,   "knock": 11 },
+    "meet":  { "name": "Meeting Request",   "damage": 45,  "perSecond": 1.2, "range": 60, "spread": 0,     "pellets": 1, "ammo": 2,   "max": 9,   "knock": 6 }
   }
 }

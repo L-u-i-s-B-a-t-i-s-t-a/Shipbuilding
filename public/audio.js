@@ -1,4 +1,5 @@
 // All sound is synthesised here: effects, zombie voices (your browser's own speech) and the tune.
+const { random } = Math;
 let A, master, fx, music, wow, shaper, tone, noiseB, voiceOn = true; export const S = { on: false, vol: .7, mvol: .6, mood: 'off', tempo: 1, sick: 0 };
 const ear = { x: 0, z: 0, rx: 1, rz: 0 };
 export function start() {
@@ -53,6 +54,9 @@ export function play(k, x, z) {
     case 'wave': for (const f of [98, 103.8, 146.8]) w('sawtooth', f, f * .97, 2.2, .22); n(1.6, .4, 200); break; case 'clear': [262, 330, 392, 523].forEach((f, i) => w('square', f, f, .18, .1, t + i * .12)); break;
     case 'late': for (let i = 0; i < 6; i++) w('square', i % 2 ? 620 : 466, i % 2 ? 620 : 466, .22, .2, t + i * .24); break; case 'thunder': n(2.6, 1.1, 90); n(1.2, .6, 260, t + .25); break;
     case 'glitch': n(.08, .7, 1000 + Math.random() * 4000); w('square', 60 + Math.random() * 900, 50, .06, .2); break; case 'scream': for (let i = 0; i < 5; i++) w('sawtooth', 900 + i * 137, 240 + i * 60, 1.8, .16); n(1.5, .9, 2200); w('sine', 70, 28, 2, 1.1); break; case 'clack': n(.03, .4, 2400); break;
+    case 'throw': n(.22, .4, 700); w('sine', 340, 160, .2, .18); break; case 'thud': n(.06, .5, 260); w('sine', 150, 70, .08, .3); break; case 'fuse': n(1.1, .16, 5200); break;
+    case 'meet': [880, 1174.7, 880, 1480].forEach((f, i) => w('triangle', f, f, .22, .32, t + i * .13)); n(.4, .9, 300); w('sine', 110, 40, .5, .8); break;
+    case 'tape': { let q = t; for (; q < t + 1.1; q += .02) w('square', 807, 807, .022, .07, q); for (; q < t + 3.1; q += .012) { const f = random() < .5 ? 1023 : 2046; w('square', f, f, .013, .06, q); } break; }
   }
 }
 export function voices(on) { voiceOn = on; if (!on) window.speechSynthesis?.cancel(); }

@@ -1,16 +1,19 @@
 // Shipbuilding game server. Start with:  node server.js
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { fileURLToPath } from 'node:url'; import { WebSocketServer } from 'ws';
-import { buildShip, readMap, ROLES, WEAPONS, ZOMBIES } from './shared/world.js';
+import { buildShip, readMap, ROLES, WEAPONS, ZOMBIES, FLING } from './shared/world.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), PUB = path.join(DIR, 'public'), MAPS = path.join(DIR, 'maps');
 let CFG; try { CFG = JSON.parse(fs.readFileSync(path.join(DIR, 'config.json'), 'utf8')); } catch (e) { console.error('\n  config.json has a typo: ' + e.message + '\n  Fix it (often a missing comma) and start again.\n'); process.exit(1); }
+CFG.weapons = { rfi: { name: 'Vendor RFI Bomb', damage: 200, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 11 }, meet: { name: 'Meeting Request', damage: 45, perSecond: 1.2, range: 60, spread: 0, pellets: 1, ammo: 2, max: 9, knock: 6 }, ...CFG.weapons };
+const THROWN = { bar: 85, angle: 95, bulb: 170, pipe: 210 }, CODE = String(CFG.joinCode || '').trim(); delete CFG.joinCode;
 const PORT = +process.env.PORT || CFG.port || 3000, W = CFG.weapons;
 fs.mkdirSync(MAPS, { recursive: true });
 
 // ---------------------------------------------------------------- web pages
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.txt': 'text/plain' };
 const local = a => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(a);
+const isHost = req => local(req.socket.remoteAddress) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '') && !req.headers['x-forwarded-for'];
 const slug = s => String(s).normalize('NFKD').replace(/[^\w .-]/g, '').replace(/^[. ]+/, '').trim().slice(0, 60);
 const mapList = () => fs.readdirSync(MAPS).filter(f => f.endsWith('.ship')).map(f => f.slice(0, -5));
 const addresses = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal).map(a => `http://${a.address}:${PORT}`);
@@ -19,22 +22,22 @@ const web = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x'); let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-cache' }); res.end(body); };
   if (req.method === 'POST' && p === '/import') {
-    if (!local(req.socket.remoteAddress) || req.headers.origin !== 'http://' + req.headers.host || !/^(localhost|127\.0\.0\.1)(:|$)/.test(req.headers.host)) return send(403, '{"error":"Maps can only be added on the computer running the game, at http://localhost"}');
+    if (!isHost(req) || req.headers.origin !== 'http://' + req.headers.host) return send(403, '{"error":"Maps can only be added on the computer running the game, at http://localhost"}');
     const name = slug(url.searchParams.get('name')), parts = []; let size = 0; if (!name) return send(400, '{"error":"The map needs a name"}');
     req.on('data', d => { size += d.length; if (size > 4e8) { send(413, '{"error":"That map is too big"}'); req.destroy(); } else parts.push(d); });
     req.on('end', () => { if (size > 4e8) return; const b = Buffer.concat(parts); try { readMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); fs.writeFileSync(path.join(MAPS, name + '.ship'), b); for (const q of players.values()) sendTo(q, lobby()); send(200, JSON.stringify({ ok: 1, name })); } catch (e) { send(400, JSON.stringify({ error: e.message })); } });
     return;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, '');
-  if (p === '/config') return send(200, JSON.stringify({ ...CFG, urls: addresses(), local: local(req.socket.remoteAddress) }));
+  if (p === '/config') return send(200, JSON.stringify({ ...CFG, urls: isHost(req) || addresses().includes('http://' + req.headers.host) ? addresses() : [], local: isHost(req), needCode: !!CODE && !isHost(req) }));
   if (p === '/') p = '/index.html'; if (p === '/import') p = '/import.html';
-  let root = PUB, rel = p; if (p.startsWith('/shared/')) { root = path.join(DIR, 'shared'); rel = p.slice(7); } else if (p.startsWith('/maps/')) { root = MAPS; rel = p.slice(5); }
+  let root = PUB, rel = p; if (p.startsWith('/shared/')) { root = path.join(DIR, 'shared'); rel = p.slice(7); } else if (p.startsWith('/maps/')) { if (CODE && !isHost(req) && req.headers['x-code'] !== CODE) return send(403, ''); root = MAPS; rel = p.slice(5); }
   const f = path.join(root, path.normalize(rel)); if (!f.startsWith(root + path.sep)) return send(403, '');
   fs.stat(f, (e, s) => { if (e || !s.isFile()) return send(404, 'Not found', 'text/plain'); res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Content-Length': s.size, 'Cache-Control': 'no-cache' }); if (req.method === 'HEAD') return res.end(); fs.createReadStream(f).pipe(res); });
 });
 
 // ---------------------------------------------------------------- game state
-const players = new Map(), zombies = new Map(), shots = new Map();
+const players = new Map(), zombies = new Map(), shots = new Map(), flung = new Map(), drops = new Map();
 let world = buildShip(), G = { phase: 'lobby', mode: 'coop', map: '', level: 1, wave: 0, left: 0, next: 0, over: 0, teams: [0, 0], heat: 20, days: 0, rate: 1, late: false }, items = [], nid = 1, now = 0, flowT = 0, spawnT = 0, queue = [], sayT = 6;
 const R = (a = 1, b = 0) => b + Math.random() * (a - b), pick = a => a[Math.floor(Math.random() * a.length)], r2 = v => Math.round(v * 100) / 100;
 const sendTo = (p, m) => { if (p.ws.readyState === 1 && p.ws.bufferedAmount < 2e6) p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); };
@@ -49,7 +52,7 @@ function loadWorld(name) {
   if (!name) return buildShip();
   if (!mapList().includes(name)) throw new Error('No such map'); const b = fs.readFileSync(path.join(MAPS, name + '.ship')); return readMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).world;
 }
-function arm(p) { p.hp = 100; p.w = 'card'; p.guns = { bar: -1, card: -1 }; p.cool = {}; p.buff = 0; }
+function arm(p) { p.hp = 100; p.w = 'card'; p.guns = { bar: -1, card: -1, rfi: 2, meet: 2 }; p.cool = {}; p.buff = 0; }
 function place(p) {
   let s; if (G.mode === 'teams' && world.teamStarts) s = pick(world.teamStarts[p.team]);
   else if (G.mode === 'coop') { const a = alive().filter(q => q !== p); s = pick(world.starts); if (a.length && G.wave > 1) { const b = pick(a); s = [b.x, b.z]; } }
@@ -59,13 +62,13 @@ function place(p) {
 function spawn(p) { arm(p); place(p); sendTo(p, { t: 'spawn', x: p.x, y: p.y, z: p.z, seq: p.seq, guns: p.guns }); }
 function start() {
   try { world = loadWorld(G.map); } catch (e) { console.log('Map problem:', e.message); G.map = ''; world = buildShip(); }
-  zombies.clear(); shots.clear(); queue = []; items = world.items.map((i, n) => ({ ...i, n, at: 0 }));
+  zombies.clear(); shots.clear(); flung.clear(); drops.clear(); queue = []; items = world.items.map((i, n) => ({ ...i, n, at: 0 }));
   Object.assign(G, { phase: 'play', wave: 0, left: 0, next: now + 5, over: 0, teams: [0, 0], heat: 20, days: G.mode === 'coop' ? CFG.daysPerWave : 420, rate: 1, late: false });
   for (const p of players.values()) Object.assign(p, { kills: 0, deaths: 0, zk: 0, pts: 0, hp: 0, in: true });
   all({ t: 'map', map: G.map, mode: G.mode }); for (const p of players.values()) { spawn(p); p.safe = now + (G.map ? 12 : 4); } all(lobby()); all({ t: 'items', i: items.map(i => [i.n, i.at > now ? 0 : 1]) });
 }
 function finish(title, sub) { if (G.over) return; G.over = now + 10; all({ t: 'over', title, sub, wave: G.wave }); all(lobby()); }
-function toLobby() { G.phase = 'lobby'; G.over = 0; zombies.clear(); shots.clear(); queue = []; for (const p of players.values()) { p.in = false; p.hp = 0; } all(lobby()); all({ t: 'end' }); }
+function toLobby() { G.phase = 'lobby'; G.over = 0; zombies.clear(); shots.clear(); flung.clear(); drops.clear(); queue = []; for (const p of players.values()) { p.in = false; p.hp = 0; } all(lobby()); all({ t: 'end' }); }
 
 // ---------------------------------------------------------------- zombies
 const KIND = { yard: { hp: 62, sp: 1.9, dmg: 10, r: .3, s: 1, pts: 10 }, subcon: { hp: 38, sp: 4.1, dmg: 6, r: .28, s: .95, pts: 15 }, class: { hp: 95, sp: 1.7, dmg: 14, r: .3, s: 1.04, pts: 20 }, hr: { hp: 75, sp: 2.5, dmg: 8, r: .28, s: .98, pts: 20 }, finance: { hp: 130, sp: 2, dmg: 12, r: .32, s: 1.06, pts: 25 }, boss: { hp: 1500, sp: 1.9, dmg: 34, r: .48, s: 1.75, pts: 250 } };
@@ -105,11 +108,37 @@ function hurtPlayer(v, dmg, from, how, kx = 0, kz = 0) {
 }
 const friendly = (a, b) => G.mode === 'coop' || (G.mode === 'teams' && a.team === b.team);
 
-function boom(x, y, z, p) {
-  const w = W.pipe, rad = 4.6; all({ t: 'boom', x: r2(x), y: r2(y), z: r2(z) });
+function boom(x, y, z, p, k = 'pipe') {
+  const w = W[k], rad = { pipe: 4.6, rfi: 5.4, meet: 5 }[k], meet = k === 'meet'; all({ t: 'boom', k, x: r2(x), y: r2(y), z: r2(z) });
   const hit = (tx, ty, tz) => { const d = Math.hypot(tx - x, ty - y, tz - z); if (d > rad) return 0; return d < 1 || world.los(x, y + .1, z, tx, ty, tz) ? 1 - .75 * d / rad : 0; };
-  for (const q of [...zombies.values()]) { const f = hit(q.x, 1, q.z); if (f) { const d = Math.hypot(q.x - x, q.z - z) || 1; hurtZombie(q, w.damage * f, p, 'pipe', (q.x - x) / d * w.knock * f, (q.z - z) / d * w.knock * f); } }
-  for (const q of alive()) { const f = hit(q.x, q.y + 1, q.z); if (!f || (q !== p && friendly(p, q))) continue; const d = Math.hypot(q.x - x, q.z - z) || 1; hurtPlayer(q, (q === p ? .25 : .6) * w.damage * f, p, 'pipe', (q.x - x) / d * 9 * f, (q.z - z) / d * 9 * f); }
+  for (const q of [...zombies.values()]) { const f = hit(q.x, 1, q.z); if (f) { const d = Math.hypot(q.x - x, q.z - z) || 1; const s = meet ? -Math.min(1, d / 2) : f; hurtZombie(q, w.damage * f, p, k, (q.x - x) / d * w.knock * s, (q.z - z) / d * w.knock * s); if (meet && zombies.has(q.id)) { q.calm = now + (q.type === 'boss' ? 1.5 : 5); q.hit = 0; } } }
+  for (const q of alive()) { const f = hit(q.x, q.y + 1, q.z); if (!f || (q !== p && friendly(p, q))) continue; const d = Math.hypot(q.x - x, q.z - z) || 1; hurtPlayer(q, (q === p ? .25 : .6) * w.damage * f, p, k, (q.x - x) / d * 9 * f, (q.z - z) / d * 9 * f); }
+}
+
+// Throwing: steel flies and can be picked up again, bombs and grenades go off
+function hurl(p, k, d) {
+  const F = FLING[k], id = 'f' + nid++, yaw = Math.atan2(d[0], d[2]), far = Math.min(.6, Math.max(0, world.ray(p.x, p.y + 1.5, p.z, d[0], d[1], d[2], .8) - .25));
+  if (p.guns[k] < 0) { delete p.guns[k]; p.w = 'card'; } else p.guns[k]--;
+  const s = { id, k, p, x: p.x + d[0] * far, y: p.y + 1.5 + d[1] * far, z: p.z + d[2] * far, vx: d[0] * F.v, vy: d[1] * F.v + 2.2, vz: d[2] * F.v, end: now + (F.fuse || 6), left: F.n || 0, seen: new Set() };
+  flung.set(id, s); all({ t: 'throw', id, k, by: p.id, yaw: r2(yaw), s: [s.x, s.y, s.z, s.vx, s.vy, s.vz].map(r2) }); sendTo(p, { t: 'guns', guns: p.guns });
+}
+function stepFlung(live) {
+  for (const s of flung.values()) {
+    const F = FLING[s.k], ox = s.x, oz = s.z; world.fling(s, DT); const sp = Math.hypot(s.vx, s.vz);
+    const near = (q, r, top) => { const dx = s.x - ox, dz = s.z - oz, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((q.x - ox) * dx + (q.z - oz) * dz) / L)) : 0; return Math.hypot(ox + dx * t - q.x, oz + dz * t - q.z) < r && s.y < top; };
+    const foes = live.filter(q => q !== s.p && q.hp > 0 && !friendly(s.p, q));
+    if (F.fuse) { if (now > s.end || (F.touch && ([...zombies.values()].some(z => near(z, .6, 2.1 * KIND[z.type].s)) || foes.some(q => near(q, .6, q.y + 2))))) { flung.delete(s.id); all({ t: 'gone2', id: s.id }); boom(s.x, Math.max(.15, s.y), s.z, s.p, s.k); } continue; }
+    if (sp > 2.5) for (const [q, z] of [...[...zombies.values()].map(q => [q, 1]), ...foes.map(q => [q, 0])]) {
+      if (s.left <= 0 || s.seen.has(q.id) || !near(q, s.k === 'pipe' ? .85 : .6, z ? 2.1 * KIND[q.type].s : q.y + 2)) continue; s.seen.add(q.id); s.left--; const n = Math.hypot(s.vx, s.vz) || 1, dm = W[s.k].thrown ?? THROWN[s.k]; all({ t: 'bonk', id: q.id, k: s.k });
+      if (z) hurtZombie(q, dm, s.p, s.k, s.vx / n * 8, s.vz / n * 8); else hurtPlayer(q, dm * .6, s.p, s.k, s.vx / n * 6, s.vz / n * 6); const b = s.k === 'pipe' ? .93 : s.left > 0 ? .8 : .12; s.vx *= b; s.vz *= b;
+    }
+    if ((s.floor && sp < .9 && Math.abs(s.vy) < .8) || now > s.end) { flung.delete(s.id); drops.set(s.id, { id: s.id, k: s.k, x: s.x, y: s.y, z: s.z, p: s.p, end: now + 14 }); all({ t: 'land', id: s.id, x: r2(s.x), y: r2(s.y), z: r2(s.z) }); }
+  }
+  for (const d of drops.values()) {
+    let who = null, back = 1; const w = W[d.k]; for (const p of live) if (p.hp > 0 && Math.hypot(d.x - p.x, d.z - p.z) < 1.1 && Math.abs(d.y - p.y) < 1.4 && (w.max < 0 ? !(d.k in p.guns) : (p.guns[d.k] || 0) < w.max)) { who = p; break; }
+    if (!who && now > d.end) { drops.delete(d.id); all({ t: 'gone2', id: d.id }); if (w.max < 0 && players.has(d.p.id) && d.p.hp > 0 && !(d.k in d.p.guns)) { who = d.p; back = 2; } else continue; }
+    if (who) { who.guns[d.k] = w.max < 0 ? -1 : (who.guns[d.k] || 0) + 1; drops.delete(d.id); all({ t: 'gone2', id: d.id }); sendTo(who, { t: 'got', k: d.k, back, guns: who.guns, hp: Math.round(who.hp) }); }
+  }
 }
 
 // ---------------------------------------------------------------- 20 times a second
@@ -143,6 +172,7 @@ function tick() {
       if (z.hit && now > z.hit) { z.hit = 0; const v = z.who, dx = v.x - z.x, dz = v.z - z.z, d = Math.hypot(dx, dz) || 1; if (v.hp > 0 && d < reach + .6 && v.y < 2) { hurtPlayer(v, k.dmg * (.7 + G.level * .3), z, 'bite', dx / d * 3, dz / d * 3); if (BILLS.includes(z.type) && G.mode === 'coop') G.heat = Math.min(100, G.heat + (z.type === 'finance' ? 5 : 2)); } }
     }
     let sp = z.sp * (G.late ? 1.35 : 1), px = 0, pz = 0; for (const o of Z) if (o !== z) { const dx = z.x - o.x, dz = z.z - o.z, d = dx * dx + dz * dz, m = k.r + KIND[o.type].r + .12; if (d < m * m && d > 1e-5) { const e = Math.sqrt(d); px += dx / e * (m - e) * 5; pz += dz / e * (m - e) * 5; } }
+    if (tgt && td < .95 && tgt.y < 1.6) { const k = (.95 - td) * 7 / (td || 1); px += (z.x - tgt.x) * k; pz += (z.z - tgt.z) * k; }
     const f = Math.pow(.02, DT); z.vx *= f; z.vz *= f; const mx = (tx * sp + px + z.vx) * DT, mz = (tz * sp + pz + z.vz) * DT, ox = z.x, oz = z.z; [z.x, z.z] = world.move(z.x, z.z, mx, mz, .24, 0);
     z.mv = Math.hypot(z.x - ox, z.z - oz) / DT; const fx = td < 2 && tgt ? tgt.x - z.x : tx, fz = td < 2 && tgt ? tgt.z - z.z : tz; if (fx || fz) { let a = Math.atan2(-fx, -fz) - z.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); z.yaw += a * .3; }
   }
@@ -151,6 +181,7 @@ function tick() {
     s.x += s.vx * f; s.y += s.vy * f; s.z += s.vz * f; s.vy -= 9 * DT; for (const q of Z) if (Math.hypot(q.x - s.x, q.z - s.z) < .7 && s.y < 2.2) hit = true; for (const q of live) if (q !== s.p && !friendly(s.p, q) && Math.hypot(q.x - s.x, q.z - s.z) < .7 && Math.abs(s.y - q.y - 1) < 1.2) hit = true;
     if (hit) { shots.delete(s.id); boom(s.x, Math.max(.15, s.y), s.z, s.p); }
   }
+  stepFlung(live);
   for (const p of live) for (const i of items) if (now > i.at && Math.hypot(i.x - p.x, i.z - p.z) < 1 && p.y < 1.2) take(p, i);
   for (const i of items) if (i.at && now > i.at) { i.at = 0; all({ t: 'item', n: i.n, on: 1 }); }
   if ((sayT -= DT) < 0 && Z.length && CFG.zombieLines) { sayT = R(5, 2); const near = Z.filter(z => live.some(p => Math.hypot(p.x - z.x, p.z - z.z) < 14)); if (near.length) { const z = pick(near), L = CFG.zombieLines[z.type]; if (L?.length) all({ t: 'say', id: z.id, m: pick(L) }); } }
@@ -170,8 +201,8 @@ const num = (v, a, b) => { v = +v; if (!Number.isFinite(v)) throw 0; return Math
 function shoot(p, m) {
   const w = W[m.w]; if (!w || !(m.w in p.guns) || p.hp <= 0 || G.over) return; const gap = 1 / w.perSecond / (now < p.buff ? 1.5 : 1);
   const T = performance.now() / 1000; p.cool[m.w] = Math.max(p.cool[m.w] || 0, T - gap * 1.5); if (T < p.cool[m.w]) return; p.cool[m.w] += gap * .97;
-  if (w.ammo > 0) { if (p.guns[m.w] <= 0) return; p.guns[m.w]--; } p.safe = Math.min(p.safe, now);
-  const d = [0, 1, 2].map(i => num(m.d?.[i], -1, 1)), L = Math.hypot(...d) || 1; for (let i = 0; i < 3; i++) d[i] /= L; const ex = p.x, ey = p.y + 1.6, ez = p.z;
+  const toss = !!FLING[m.w]?.fuse || (m.alt && !!FLING[m.w]); if (w.ammo > 0) { if (p.guns[m.w] <= 0) return; if (!toss) p.guns[m.w]--; } p.safe = Math.min(p.safe, now);
+  const d = [0, 1, 2].map(i => num(m.d?.[i], -1, 1)), L = Math.hypot(...d) || 1; for (let i = 0; i < 3; i++) d[i] /= L; const ex = p.x, ey = p.y + 1.6, ez = p.z; if (toss) return hurl(p, m.w, d);
   if (m.w === 'pipe') { const id = 's' + nid++, s = { id, p, x: ex, y: ey - .15, z: ez, vx: d[0] * 21, vy: d[1] * 21 + 2, vz: d[2] * 21, end: now + 4 }; shots.set(id, s); all({ t: 'rocket', id, by: p.id, o: [ex, ey - .15, ez].map(r2), v: [s.vx, s.vy, s.vz].map(r2) }); return; }
   let left = w.pellets; const ends = Array.isArray(m.e) ? m.e.slice(0, w.pellets).map(e => [0, 1, 2].map(i => r2(num(e?.[i], -2000, 2000)))) : [];
   for (const q of players.values()) if (q !== p) sendTo(q, { t: 'shot', by: p.id, w: m.w, e: ends });
@@ -190,13 +221,14 @@ function deal(p) {
   else all({ t: 'deal', id: b.id, by: p.id, k: 'refused' });
 }
 const wss = new WebSocketServer({ server: web, maxPayload: 8192 });
-wss.on('connection', ws => {
-  let p = null, talk = 0; ws.on('error', () => { }); sendTo({ ws }, lobby());
+wss.on('connection', (ws, req) => {
+  let p = null, talk = 0, pass = !CODE || isHost(req), tries = 0; ws.on('error', () => { }); if (pass) sendTo({ ws }, lobby());
   const ping = setInterval(() => { if (ws.dead) return ws.terminate(); ws.dead = true; try { ws.ping(); } catch { } }, 10000); ws.on('pong', () => ws.dead = false);
   ws.on('message', raw => {
     ws.dead = false; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
     try {
       if (m.t === 'join') {
+        if (!pass) { if (tries >= 6) return; tries++; if (String(m.code || '').trim() !== CODE) { setTimeout(() => { sendTo({ ws }, { t: 'code' }); if (tries >= 6) ws.close(); }, 900); return; } pass = true; }
         if (!p && players.size >= 24) return sendTo({ ws }, { t: 'full' }); const name = String(m.name || '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim().slice(0, 16) || 'Stowaway', role = ROLES.includes(m.role) ? m.role : 'engineer';
         if (!p) { const n = [0, 0]; for (const q of players.values()) n[q.team]++; p = { id: 'p' + nid++, ws, team: n[1] < n[0] ? 1 : 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: 0, kills: 0, deaths: 0, zk: 0, pts: 0, guns: {}, cool: {}, buff: 0, safe: 0, w: 'card', in: false }; players.set(p.id, p); console.log(`  + ${name} joined (${players.size} on board)`); }
         p.name = name; p.role = role; sendTo(p, { t: 'you', id: p.id }); lobbySoon(); return;
